@@ -151,7 +151,7 @@ tr:hover td{background:rgba(255,255,255,.02);}
   <div class="flex gap2 mb3" style="flex-wrap:wrap;">
     <input type="date" id="salesDate" onchange="renderSales()" style="width:auto;">
     <input type="text" id="salesSearch" placeholder="🔍 بحث في المبيعات..." oninput="renderSales()" style="flex:1;min-width:160px;">
-    <button class="btn btn-gray" onclick="document.getElementById('salesDate').value='';renderSales()">الكل</button>
+    <button class="btn btn-gray" onclick="$setVal('salesDate','');renderSales()">الكل</button>
   </div>
   <div class="card scroll-x">
     <table>
@@ -321,6 +321,36 @@ tr:hover td{background:rgba(255,255,255,.02);}
 </div>
 
 <script>
+// ═══════════ SHARED UTILITIES ═══════════
+const $=id=>document.getElementById(id);
+const $val=id=>$(id).value;
+const $setVal=(id,v)=>{$(id).value=v;};
+function findById(list,id){return list.find(x=>x.id===id);}
+function findIndexById(list,id){return list.findIndex(x=>x.id===id);}
+function showModal(id){$(id).classList.remove('hidden');}
+function currency(n){return fmt(n)+' ج';}
+function fmtDate(d){return new Date(d).toLocaleString('ar-EG');}
+function paymentLabel(m){return m==='cash'?'💵 كاش':'⭐ نقاط';}
+function emptyRow(cols,msg){
+  return `<tr><td colspan="${cols}" style="text-align:center;padding:30px;color:var(--text2)">${msg}</td></tr>`;
+}
+function statCard(label,value,color){
+  const c=color?`;color:var(--${color})`:'';
+  return `<div class="stat-card"><div class="text-sm mb1" style="color:var(--text2)">${label}</div><div style="font-size:20px;font-weight:900${c}">${value}</div></div>`;
+}
+function getFormValues(ids){
+  return ids.map(id=>$val(id));
+}
+function deleteEntity({list,setList,id,entityName,renderFns}){
+  if(!confirm('هل تريد حذف هذا ال'+entityName+'؟'))return null;
+  const updated=list.filter(x=>x.id!==id);
+  setList(updated);
+  persist();
+  renderFns.forEach(fn=>fn());
+  alert2('🗑️ تم حذف ال'+entityName,'error');
+  return updated;
+}
+
 // ═══════════ STATE ═══════════
 let products  = JSON.parse(localStorage.getItem('sk_prods') || '[]');
 let customers = JSON.parse(localStorage.getItem('sk_custs') || '[]');
@@ -338,14 +368,14 @@ function fmt(n){ return (+n).toFixed(2); }
 // ═══════════ CLOCK ═══════════
 function tick(){
   const now=new Date();
-  document.getElementById('hClock').textContent=now.toLocaleTimeString('ar-EG');
-  document.getElementById('hDate').textContent=now.toLocaleDateString('ar-EG',{weekday:'long',year:'numeric',month:'long',day:'numeric'});
+  $('hClock').textContent=now.toLocaleTimeString('ar-EG');
+  $('hDate').textContent=now.toLocaleDateString('ar-EG',{weekday:'long',year:'numeric',month:'long',day:'numeric'});
 }
 setInterval(tick,1000); tick();
 
 // ═══════════ ALERT ═══════════
 function alert2(msg,type='success'){
-  const b=document.getElementById('alertBox');
+  const b=$('alertBox');
   b.className='alert alert-'+type;
   b.textContent=msg;
   b.classList.remove('hidden');
@@ -356,18 +386,18 @@ function alert2(msg,type='success'){
 // ═══════════ TABS ═══════════
 function showTab(name, el){
   ['products','customers','sales','reports'].forEach(t=>{
-    document.getElementById('page-'+t).classList.toggle('hidden', t!==name);
+    $('page-'+t).classList.toggle('hidden', t!==name);
   });
   document.querySelectorAll('.tabs-bar .tab').forEach(b=>b.classList.remove('active'));
   el.classList.add('active');
   if(name==='products'){renderStats();renderProducts();}
   if(name==='customers')renderCustomers();
   if(name==='sales')renderSales();
-  if(name==='reports')loadReport('daily',document.getElementById('rptD'));
+  if(name==='reports')loadReport('daily',$('rptD'));
 }
 
 // ═══════════ MODAL ═══════════
-function closeModal(id){ document.getElementById(id).classList.add('hidden'); }
+function closeModal(id){ $(id).classList.add('hidden'); }
 document.querySelectorAll('.modal-bg').forEach(m=>m.addEventListener('click',e=>{if(e.target===m)m.classList.add('hidden');}));
 
 // ═══════════ STATS ═══════════
@@ -375,30 +405,29 @@ function renderStats(){
   const tSales=sales.reduce((s,x)=>s+x.total,0);
   const tProfit=sales.reduce((s,x)=>s+(x.total-x.cost),0);
   const lowStk=products.filter(p=>p.qty<=5).length;
-  document.getElementById('statsRow').innerHTML=`
-    <div class="stat-card"><div class="text-sm mb1" style="color:var(--text2)">إجمالي المبيعات</div><div style="font-size:20px;font-weight:900;color:var(--accent)">${fmt(tSales)} ج</div></div>
-    <div class="stat-card"><div class="text-sm mb1" style="color:var(--text2)">إجمالي الأرباح</div><div style="font-size:20px;font-weight:900;color:var(--accent2)">${fmt(tProfit)} ج</div></div>
-    <div class="stat-card"><div class="text-sm mb1" style="color:var(--text2)">المنتجات</div><div style="font-size:20px;font-weight:900;">${products.length}</div></div>
-    <div class="stat-card"><div class="text-sm mb1" style="color:var(--text2)">مخزون منخفض</div><div style="font-size:20px;font-weight:900;color:var(--danger)">${lowStk}</div></div>
-  `;
+  $('statsRow').innerHTML=
+    statCard('إجمالي المبيعات',currency(tSales),'accent')+
+    statCard('إجمالي الأرباح',currency(tProfit),'accent2')+
+    statCard('المنتجات',products.length)+
+    statCard('مخزون منخفض',lowStk,'danger');
 }
 
 // ═══════════ PRODUCTS ═══════════
 function renderProducts(){
-  const q=(document.getElementById('searchInput').value||'').toLowerCase();
+  const q=($val('searchInput')||'').toLowerCase();
   const list=products.filter(p=>p.name.toLowerCase().includes(q)||(p.barcode||'').includes(q));
-  const tb=document.getElementById('productsTbody');
-  if(!list.length){tb.innerHTML='<tr><td colspan="7" style="text-align:center;padding:30px;color:var(--text2)">لا توجد منتجات</td></tr>';return;}
+  const tb=$('productsTbody');
+  if(!list.length){tb.innerHTML=emptyRow(7,'لا توجد منتجات');return;}
   tb.innerHTML=list.map(p=>{
     const prof=p.sell-p.cost;
     const qc=p.qty===0?'qty-low':p.qty<=5?'qty-mid':'qty-ok';
     return `<tr>
       <td style="color:var(--text2);font-size:11px">${p.barcode||'—'}</td>
       <td><span style="font-weight:700">${p.name}</span></td>
-      <td style="color:var(--accent);font-weight:700">${fmt(p.sell)} ج</td>
-      <td style="color:var(--text2)">${fmt(p.cost)} ج</td>
+      <td style="color:var(--accent);font-weight:700">${currency(p.sell)}</td>
+      <td style="color:var(--text2)">${currency(p.cost)}</td>
       <td><span class="${qc}">${p.qty}</span></td>
-      <td style="color:var(--accent2)">${fmt(prof)} ج</td>
+      <td style="color:var(--accent2)">${currency(prof)}</td>
       <td><div class="flex gap2" style="flex-wrap:wrap;">
         <button class="btn btn-green btn-sm" onclick="openSell('${p.id}')">🛒 بيع</button>
         <button class="btn btn-blue btn-sm" onclick="openEditProd('${p.id}')">✏️</button>
@@ -409,32 +438,31 @@ function renderProducts(){
 }
 
 function openAddProduct(){
-  document.getElementById('mdProductTitle').textContent='إضافة منتج جديد';
-  document.getElementById('epId').value='';
-  ['pName','pBarcode','pSell','pCost','pQty'].forEach(i=>document.getElementById(i).value='');
-  document.getElementById('mdProduct').classList.remove('hidden');
+  $('mdProductTitle').textContent='إضافة منتج جديد';
+  $setVal('epId','');
+  ['pName','pBarcode','pSell','pCost','pQty'].forEach(i=>$setVal(i,''));
+  showModal('mdProduct');
 }
 function openEditProd(id){
-  const p=products.find(x=>x.id===id); if(!p)return;
-  document.getElementById('mdProductTitle').textContent='تعديل منتج';
-  document.getElementById('epId').value=id;
-  document.getElementById('pName').value=p.name;
-  document.getElementById('pBarcode').value=p.barcode||'';
-  document.getElementById('pSell').value=p.sell;
-  document.getElementById('pCost').value=p.cost;
-  document.getElementById('pQty').value=p.qty;
-  document.getElementById('mdProduct').classList.remove('hidden');
+  const p=findById(products,id); if(!p)return;
+  $('mdProductTitle').textContent='تعديل منتج';
+  $setVal('epId',id);
+  $setVal('pName',p.name);
+  $setVal('pBarcode',p.barcode||'');
+  $setVal('pSell',p.sell);
+  $setVal('pCost',p.cost);
+  $setVal('pQty',p.qty);
+  showModal('mdProduct');
 }
 function saveProduct(){
-  const name=document.getElementById('pName').value.trim();
-  const barcode=document.getElementById('pBarcode').value.trim();
-  const sell=parseFloat(document.getElementById('pSell').value);
-  const cost=parseFloat(document.getElementById('pCost').value);
-  const qty=parseInt(document.getElementById('pQty').value);
+  const [name,barcode]=[...getFormValues(['pName','pBarcode'])].map(v=>v.trim());
+  const sell=parseFloat($val('pSell'));
+  const cost=parseFloat($val('pCost'));
+  const qty=parseInt($val('pQty'));
   if(!name||isNaN(sell)||isNaN(cost)||isNaN(qty)){alert2('يرجى ملء الحقول الإلزامية','error');return;}
-  const eid=document.getElementById('epId').value;
+  const eid=$val('epId');
   if(eid){
-    const i=products.findIndex(x=>x.id===eid);
+    const i=findIndexById(products,eid);
     if(i!==-1)products[i]={...products[i],name,barcode,sell,cost,qty};
   }else{
     products.push({id:uid(),name,barcode,sell,cost,qty});
@@ -443,82 +471,76 @@ function saveProduct(){
   alert2(eid?'✅ تم تعديل المنتج':'✅ تم إضافة المنتج');
 }
 function delProduct(id){
-  if(!confirm('هل تريد حذف هذا المنتج؟'))return;
-  products=products.filter(x=>x.id!==id);
-  persist(); renderProducts(); renderStats();
-  alert2('🗑️ تم حذف المنتج','error');
+  const r=deleteEntity({list:products,setList:l=>{products=l;},id,entityName:'منتج',renderFns:[renderProducts,renderStats]});
+  if(r!==null)products=r;
 }
 function scanBarcode(){
-  const code=document.getElementById('barcodeInput').value.trim();
+  const code=$val('barcodeInput').trim();
   if(!code)return;
   const p=products.find(x=>x.barcode===code);
-  if(p){openSell(p.id);document.getElementById('barcodeInput').value='';}
+  if(p){openSell(p.id);$setVal('barcodeInput','');}
   else alert2('❌ لم يُعثر على منتج بهذا الباركود','error');
 }
 
 // ═══════════ SELL ═══════════
 function openSell(pid){
-  const p=products.find(x=>x.id===pid); if(!p)return;
+  const p=findById(products,pid); if(!p)return;
   if(p.qty<=0){alert2('❌ لا يوجد مخزون كافٍ','error');return;}
-  document.getElementById('sellPid').value=pid;
-  document.getElementById('sellProdName').textContent=p.name+' — متاح: '+p.qty+' وحدة';
-  document.getElementById('sellQty').value=1;
-  document.getElementById('sellQty').max=p.qty;
-  document.getElementById('addPts').value=0;
-  document.getElementById('sellMethod').value='cash';
-  // Build customer list
-  const sel=document.getElementById('sellCust');
+  $setVal('sellPid',pid);
+  $('sellProdName').textContent=p.name+' — متاح: '+p.qty+' وحدة';
+  $setVal('sellQty',1);
+  $('sellQty').max=p.qty;
+  $setVal('addPts',0);
+  $setVal('sellMethod','cash');
+  const sel=$('sellCust');
   sel.innerHTML='<option value="">-- بدون عميل --</option>'+
     customers.map(c=>`<option value="${c.id}">${c.name} — ${c.phone}</option>`).join('');
-  document.getElementById('custPointsBox').classList.add('hidden');
-  document.getElementById('pointsBox').classList.add('hidden');
-  document.getElementById('addPointsGroup').classList.remove('hidden');
+  $('custPointsBox').classList.add('hidden');
+  $('pointsBox').classList.add('hidden');
+  $('addPointsGroup').classList.remove('hidden');
   updateSellCalc();
-  document.getElementById('mdSell').classList.remove('hidden');
+  showModal('mdSell');
 }
 function updateSellCalc(){
-  const pid=document.getElementById('sellPid').value;
-  const p=products.find(x=>x.id===pid); if(!p)return;
-  const qty=parseInt(document.getElementById('sellQty').value)||1;
+  const pid=$val('sellPid');
+  const p=findById(products,pid); if(!p)return;
+  const qty=parseInt($val('sellQty'))||1;
   const total=p.sell*qty;
-  document.getElementById('sellTotal').textContent=fmt(total)+' ج';
-  document.getElementById('ptAmt').textContent=fmt(total)+' ج';
-  document.getElementById('ptReq').textContent=total+' نقطة';
+  $('sellTotal').textContent=currency(total);
+  $('ptAmt').textContent=currency(total);
+  $('ptReq').textContent=total+' نقطة';
 }
 function onCustChange(){
-  const cid=document.getElementById('sellCust').value;
-  const box=document.getElementById('custPointsBox');
+  const cid=$val('sellCust');
+  const box=$('custPointsBox');
   if(cid){
-    const c=customers.find(x=>x.id===cid);
-    document.getElementById('custPts').textContent=c.points+' نقطة = '+c.points+' ج';
+    const c=findById(customers,cid);
+    $('custPts').textContent=c.points+' نقطة = '+c.points+' ج';
     box.classList.remove('hidden');
   }else box.classList.add('hidden');
 }
 function onMethodChange(){
-  const m=document.getElementById('sellMethod').value;
-  document.getElementById('pointsBox').classList.toggle('hidden',m!=='points');
-  document.getElementById('addPointsGroup').classList.toggle('hidden',m==='points');
+  const m=$val('sellMethod');
+  $('pointsBox').classList.toggle('hidden',m!=='points');
+  $('addPointsGroup').classList.toggle('hidden',m==='points');
 }
 function confirmSell(){
-  const pid=document.getElementById('sellPid').value;
-  const p=products.find(x=>x.id===pid); if(!p)return;
-  const qty=parseInt(document.getElementById('sellQty').value)||1;
-  const cid=document.getElementById('sellCust').value;
-  const method=document.getElementById('sellMethod').value;
-  const addPts=parseInt(document.getElementById('addPts').value)||0;
+  const pid=$val('sellPid');
+  const p=findById(products,pid); if(!p)return;
+  const qty=parseInt($val('sellQty'))||1;
+  const cid=$val('sellCust');
+  const method=$val('sellMethod');
+  const addPts=parseInt($val('addPts'))||0;
   if(qty>p.qty){alert2('❌ الكمية أكبر من المخزون','error');return;}
   const total=p.sell*qty;
-  // Points payment
   if(method==='points'){
     if(!cid){alert2('❌ يجب اختيار عميل للدفع بالنقاط','error');return;}
-    const c=customers.find(x=>x.id===cid);
+    const c=findById(customers,cid);
     if(c.points<total){alert2('❌ نقاط العميل غير كافية. المتاح: '+c.points+' نقطة','error');return;}
     c.points-=total;
   }
-  // Deduct stock
-  products.find(x=>x.id===pid).qty-=qty;
-  // Add points & total purchases
-  const cust=cid?customers.find(x=>x.id===cid):null;
+  findById(products,pid).qty-=qty;
+  const cust=cid?findById(customers,cid):null;
   if(cust){
     if(method==='cash')cust.points+=addPts;
     cust.totalPurchases=(cust.totalPurchases||0)+total;
@@ -536,21 +558,21 @@ function confirmSell(){
   };
   sales.unshift(rec);
   persist(); closeModal('mdSell'); renderProducts(); renderStats();
-  alert2('✅ تم البيع! الإجمالي: '+fmt(total)+' ج');
+  alert2('✅ تم البيع! الإجمالي: '+currency(total));
   showInvoice(rec);
 }
 
 // ═══════════ CUSTOMERS ═══════════
 function renderCustomers(){
-  const q=(document.getElementById('customerSearch').value||'').toLowerCase();
+  const q=($val('customerSearch')||'').toLowerCase();
   const list=customers.filter(c=>c.name.toLowerCase().includes(q)||c.phone.includes(q));
-  const tb=document.getElementById('customersTbody');
-  if(!list.length){tb.innerHTML='<tr><td colspan="5" style="text-align:center;padding:30px;color:var(--text2)">لا يوجد عملاء</td></tr>';return;}
+  const tb=$('customersTbody');
+  if(!list.length){tb.innerHTML=emptyRow(5,'لا يوجد عملاء');return;}
   tb.innerHTML=list.map(c=>`<tr>
     <td style="font-weight:700">${c.name}</td>
     <td><a href="tel:${c.phone}" style="color:var(--accent);text-decoration:none;">${c.phone}</a></td>
     <td><span class="badge badge-yellow">⭐ ${c.points} نقطة</span></td>
-    <td style="color:var(--accent2)">${fmt(c.totalPurchases||0)} ج</td>
+    <td style="color:var(--accent2)">${currency(c.totalPurchases||0)}</td>
     <td><div class="flex gap2">
       <button class="btn btn-blue btn-sm" onclick="showCustDetail('${c.id}')">👁️</button>
       <button class="btn btn-blue btn-sm" onclick="openEditCust('${c.id}')">✏️</button>
@@ -559,29 +581,28 @@ function renderCustomers(){
   </tr>`).join('');
 }
 function openAddCustomer(){
-  document.getElementById('mdCustTitle').textContent='إضافة عميل جديد';
-  document.getElementById('ecId').value='';
-  ['cName','cPhone'].forEach(i=>document.getElementById(i).value='');
-  document.getElementById('cPts').value='0';
-  document.getElementById('mdCustomer').classList.remove('hidden');
+  $('mdCustTitle').textContent='إضافة عميل جديد';
+  $setVal('ecId','');
+  ['cName','cPhone'].forEach(i=>$setVal(i,''));
+  $setVal('cPts','0');
+  showModal('mdCustomer');
 }
 function openEditCust(id){
-  const c=customers.find(x=>x.id===id); if(!c)return;
-  document.getElementById('mdCustTitle').textContent='تعديل بيانات العميل';
-  document.getElementById('ecId').value=id;
-  document.getElementById('cName').value=c.name;
-  document.getElementById('cPhone').value=c.phone;
-  document.getElementById('cPts').value=c.points;
-  document.getElementById('mdCustomer').classList.remove('hidden');
+  const c=findById(customers,id); if(!c)return;
+  $('mdCustTitle').textContent='تعديل بيانات العميل';
+  $setVal('ecId',id);
+  $setVal('cName',c.name);
+  $setVal('cPhone',c.phone);
+  $setVal('cPts',c.points);
+  showModal('mdCustomer');
 }
 function saveCustomer(){
-  const name=document.getElementById('cName').value.trim();
-  const phone=document.getElementById('cPhone').value.trim();
-  const pts=parseInt(document.getElementById('cPts').value)||0;
+  const [name,phone]=getFormValues(['cName','cPhone']).map(v=>v.trim());
+  const pts=parseInt($val('cPts'))||0;
   if(!name||!phone){alert2('يرجى ملء الاسم ورقم الهاتف','error');return;}
-  const eid=document.getElementById('ecId').value;
+  const eid=$val('ecId');
   if(eid){
-    const i=customers.findIndex(x=>x.id===eid);
+    const i=findIndexById(customers,eid);
     if(i!==-1)customers[i]={...customers[i],name,phone,points:pts};
   }else{
     customers.push({id:uid(),name,phone,points:pts,totalPurchases:0});
@@ -590,97 +611,94 @@ function saveCustomer(){
   alert2(eid?'✅ تم تعديل العميل':'✅ تم إضافة العميل');
 }
 function delCustomer(id){
-  if(!confirm('هل تريد حذف هذا العميل؟'))return;
-  customers=customers.filter(x=>x.id!==id);
-  persist(); renderCustomers();
-  alert2('🗑️ تم حذف العميل','error');
+  const r=deleteEntity({list:customers,setList:l=>{customers=l;},id,entityName:'عميل',renderFns:[renderCustomers]});
+  if(r!==null)customers=r;
 }
 function showCustDetail(id){
-  const c=customers.find(x=>x.id===id); if(!c)return;
+  const c=findById(customers,id); if(!c)return;
   const cSales=sales.filter(s=>s.cid===id);
   const totSales=cSales.reduce((s,x)=>s+x.total,0);
-  document.getElementById('custDetailBody').innerHTML=`
+  $('custDetailBody').innerHTML=`
     <div class="card2 mb3" style="padding:14px;">
       <div class="flex-between mb2"><span style="color:var(--text2)">الاسم:</span><span class="fw">${c.name}</span></div>
       <div class="flex-between mb2"><span style="color:var(--text2)">الهاتف:</span><a href="tel:${c.phone}" style="color:var(--accent)">${c.phone}</a></div>
       <div class="flex-between mb2"><span style="color:var(--text2)">النقاط المتاحة:</span><span class="badge badge-yellow fw">⭐ ${c.points} نقطة</span></div>
-      <div class="flex-between"><span style="color:var(--text2)">إجمالي المشتريات:</span><span style="color:var(--accent2);font-weight:700">${fmt(c.totalPurchases||0)} ج</span></div>
+      <div class="flex-between"><span style="color:var(--text2)">إجمالي المشتريات:</span><span style="color:var(--accent2);font-weight:700">${currency(c.totalPurchases||0)}</span></div>
     </div>
     <div class="fw mb2">سجل المشتريات (${cSales.length} عملية)</div>
     ${cSales.slice(0,15).map(s=>`
       <div class="card2 mb2" style="padding:10px;display:flex;justify-content:space-between;align-items:center;">
         <div>
           <div class="fw" style="font-size:13px">${s.productName} ×${s.qty}</div>
-          <div class="text-sm" style="color:var(--text2)">${new Date(s.date).toLocaleString('ar-EG')}</div>
+          <div class="text-sm" style="color:var(--text2)">${fmtDate(s.date)}</div>
         </div>
         <div style="text-align:left;">
-          <div style="color:var(--accent);font-weight:700">${fmt(s.total)} ج</div>
-          <div class="text-sm">${s.method==='points'?'⭐ نقاط':'💵 كاش'}</div>
+          <div style="color:var(--accent);font-weight:700">${currency(s.total)}</div>
+          <div class="text-sm">${paymentLabel(s.method)}</div>
         </div>
       </div>`).join('')}
     <button class="btn btn-gray w100 mt3" onclick="closeModal('mdCustDetail')">إغلاق</button>
   `;
-  document.getElementById('mdCustDetail').classList.remove('hidden');
+  showModal('mdCustDetail');
 }
 
 // ═══════════ SALES ═══════════
 function renderSales(){
-  const df=document.getElementById('salesDate').value;
-  const q=(document.getElementById('salesSearch').value||'').toLowerCase();
+  const df=$val('salesDate');
+  const q=($val('salesSearch')||'').toLowerCase();
   let list=sales.filter(s=>{
     const md=!df||s.date.startsWith(df);
     const mq=!q||s.productName.toLowerCase().includes(q)||s.customerName.toLowerCase().includes(q);
     return md&&mq;
   });
-  const tb=document.getElementById('salesTbody');
-  if(!list.length){tb.innerHTML='<tr><td colspan="8" style="text-align:center;padding:30px;color:var(--text2)">لا توجد مبيعات</td></tr>';return;}
+  const tb=$('salesTbody');
+  if(!list.length){tb.innerHTML=emptyRow(8,'لا توجد مبيعات');return;}
   tb.innerHTML=list.map((s,i)=>`<tr>
     <td style="color:var(--text2)">${i+1}</td>
     <td style="font-weight:600">${s.productName}</td>
     <td><div style="font-size:13px">${s.customerName}</div><div style="font-size:11px;color:var(--text2)">${s.customerPhone}</div></td>
     <td>${s.qty}</td>
-    <td style="color:var(--accent);font-weight:700">${fmt(s.total)} ج</td>
-    <td><span class="badge ${s.method==='cash'?'badge-green':'badge-yellow'}">${s.method==='cash'?'💵 كاش':'⭐ نقاط'}</span></td>
-    <td style="font-size:11px;color:var(--text2)">${new Date(s.date).toLocaleString('ar-EG')}</td>
+    <td style="color:var(--accent);font-weight:700">${currency(s.total)}</td>
+    <td><span class="badge ${s.method==='cash'?'badge-green':'badge-yellow'}">${paymentLabel(s.method)}</span></td>
+    <td style="font-size:11px;color:var(--text2)">${fmtDate(s.date)}</td>
     <td><button class="btn btn-blue btn-sm" onclick='showInvoice(${JSON.stringify(s).replace(/'/g,"\\'")})''>🧾</button></td>
   </tr>`).join('');
 }
 
 // ═══════════ INVOICE ═══════════
 function showInvoice(s){
-  const d=new Date(s.date);
-  document.getElementById('invContent').innerHTML=`
+  $('invContent').innerHTML=`
     <table style="width:100%;font-size:12px;margin-bottom:12px;">
       <tr><td><b>رقم الفاتورة:</b><br><span style="color:#777">#${s.id.toUpperCase().slice(-8)}</span></td>
-          <td style="text-align:left"><b>التاريخ:</b><br><span style="color:#777">${d.toLocaleString('ar-EG')}</span></td></tr>
+          <td style="text-align:left"><b>التاريخ:</b><br><span style="color:#777">${fmtDate(s.date)}</span></td></tr>
     </table>
     <table style="width:100%;border:1px solid #ddd;border-collapse:collapse;margin-bottom:12px;font-size:13px;">
       <thead><tr style="background:#f5f5f5;"><th style="padding:7px;text-align:right;border:1px solid #ddd">المنتج</th><th style="padding:7px;border:1px solid #ddd">الكمية</th><th style="padding:7px;border:1px solid #ddd">السعر</th><th style="padding:7px;border:1px solid #ddd">الإجمالي</th></tr></thead>
       <tbody><tr>
         <td style="padding:7px;border:1px solid #ddd">${s.productName}</td>
         <td style="padding:7px;border:1px solid #ddd;text-align:center">${s.qty}</td>
-        <td style="padding:7px;border:1px solid #ddd;text-align:center">${fmt(s.total/s.qty)} ج</td>
-        <td style="padding:7px;border:1px solid #ddd;text-align:center;font-weight:700;color:#f59e0b">${fmt(s.total)} ج</td>
+        <td style="padding:7px;border:1px solid #ddd;text-align:center">${currency(s.total/s.qty)}</td>
+        <td style="padding:7px;border:1px solid #ddd;text-align:center;font-weight:700;color:#f59e0b">${currency(s.total)}</td>
       </tr></tbody>
     </table>
     <div style="font-size:13px;">
       <div style="display:flex;justify-content:space-between;margin-bottom:5px"><span>العميل:</span><b>${s.customerName}</b></div>
       <div style="display:flex;justify-content:space-between;margin-bottom:5px"><span>الهاتف:</span><span style="color:#666">${s.customerPhone}</span></div>
-      <div style="display:flex;justify-content:space-between;margin-bottom:5px"><span>طريقة الدفع:</span><b>${s.method==='cash'?'💵 كاش':'⭐ نقاط'}</b></div>
+      <div style="display:flex;justify-content:space-between;margin-bottom:5px"><span>طريقة الدفع:</span><b>${paymentLabel(s.method)}</b></div>
       ${s.ptsAdded?`<div style="display:flex;justify-content:space-between;color:green;margin-bottom:5px"><span>نقاط مضافة:</span><b>+${s.ptsAdded}</b></div>`:''}
       ${s.ptsUsed?`<div style="display:flex;justify-content:space-between;color:red;margin-bottom:5px"><span>نقاط مستخدمة:</span><b>-${s.ptsUsed}</b></div>`:''}
       <div style="display:flex;justify-content:space-between;font-size:20px;font-weight:900;margin-top:10px;padding-top:10px;border-top:2px solid #222">
-        <span>الإجمالي:</span><span style="color:#f59e0b">${fmt(s.total)} ج</span>
+        <span>الإجمالي:</span><span style="color:#f59e0b">${currency(s.total)}</span>
       </div>
     </div>
   `;
-  document.getElementById('mdInvoice').classList.remove('hidden');
+  showModal('mdInvoice');
 }
 
 // ═══════════ REPORTS ═══════════
 function loadReport(type, el){
   document.querySelectorAll('#page-reports .tab').forEach(b=>b.classList.remove('active'));
-  el.classList.add('active');
+  el&&el.classList.add('active');
   let grp={};
   sales.forEach(s=>{
     const d=new Date(s.date);
@@ -695,14 +713,13 @@ function loadReport(type, el){
   const entries=Object.entries(grp).slice(0,20);
   const tS=entries.reduce((a,[,v])=>a+v.sales,0);
   const tP=entries.reduce((a,[,v])=>a+v.profit,0);
-  document.getElementById('rptStats').innerHTML=`
-    <div class="stat-card"><div class="text-sm mb1" style="color:var(--text2)">إجمالي المبيعات</div><div style="font-size:18px;font-weight:900;color:var(--accent)">${fmt(tS)} ج</div></div>
-    <div class="stat-card"><div class="text-sm mb1" style="color:var(--text2)">إجمالي الأرباح</div><div style="font-size:18px;font-weight:900;color:var(--accent2)">${fmt(tP)} ج</div></div>
-    <div class="stat-card"><div class="text-sm mb1" style="color:var(--text2)">عدد العمليات</div><div style="font-size:18px;font-weight:900;">${sales.length}</div></div>
-    <div class="stat-card"><div class="text-sm mb1" style="color:var(--text2)">العملاء</div><div style="font-size:18px;font-weight:900;">${customers.length}</div></div>
-  `;
+  $('rptStats').innerHTML=
+    statCard('إجمالي المبيعات',currency(tS),'accent')+
+    statCard('إجمالي الأرباح',currency(tP),'accent2')+
+    statCard('عدد العمليات',sales.length)+
+    statCard('العملاء',customers.length);
   if(rptChart)rptChart.destroy();
-  rptChart=new Chart(document.getElementById('rptChart'),{
+  rptChart=new Chart($('rptChart'),{
     type:'bar',
     data:{
       labels:entries.map(([k])=>k),
@@ -720,13 +737,13 @@ function loadReport(type, el){
       }
     }
   });
-  document.getElementById('rptTbody').innerHTML=entries.map(([k,v])=>`
+  $('rptTbody').innerHTML=entries.map(([k,v])=>`
     <tr>
       <td>${k}</td>
-      <td style="color:var(--accent);font-weight:700">${fmt(v.sales)} ج</td>
-      <td style="color:var(--accent2);font-weight:700">${fmt(v.profit)} ج</td>
+      <td style="color:var(--accent);font-weight:700">${currency(v.sales)}</td>
+      <td style="color:var(--accent2);font-weight:700">${currency(v.profit)}</td>
       <td>${v.count}</td>
-    </tr>`).join('')||'<tr><td colspan="4" style="text-align:center;padding:20px;color:var(--text2)">لا توجد بيانات</td></tr>';
+    </tr>`).join('')||emptyRow(4,'لا توجد بيانات');
 }
 
 // ═══════════ INIT ═══════════
