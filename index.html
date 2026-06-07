@@ -322,15 +322,31 @@ tr:hover td{background:rgba(255,255,255,.02);}
 
 <script>
 // ═══════════ STATE ═══════════
-let products  = JSON.parse(localStorage.getItem('sk_prods') || '[]');
-let customers = JSON.parse(localStorage.getItem('sk_custs') || '[]');
-let sales     = JSON.parse(localStorage.getItem('sk_sales') || '[]');
+function safeLoadJSON(key){
+  try {
+    const raw = localStorage.getItem(key);
+    if(!raw) return [];
+    const parsed = JSON.parse(raw);
+    return Array.isArray(parsed) ? parsed : [];
+  } catch(e) {
+    console.error('Failed to load '+key+' from localStorage:', e);
+    return [];
+  }
+}
+let products  = safeLoadJSON('sk_prods');
+let customers = safeLoadJSON('sk_custs');
+let sales     = safeLoadJSON('sk_sales');
 let rptChart  = null;
 
 function persist(){
-  localStorage.setItem('sk_prods', JSON.stringify(products));
-  localStorage.setItem('sk_custs', JSON.stringify(customers));
-  localStorage.setItem('sk_sales', JSON.stringify(sales));
+  try {
+    localStorage.setItem('sk_prods', JSON.stringify(products));
+    localStorage.setItem('sk_custs', JSON.stringify(customers));
+    localStorage.setItem('sk_sales', JSON.stringify(sales));
+  } catch(e) {
+    console.error('Failed to persist data:', e);
+    alert2('⚠️ تعذر حفظ البيانات — قد تكون مساحة التخزين ممتلئة','error');
+  }
 }
 function uid(){ return Date.now().toString(36)+Math.random().toString(36).slice(2,6); }
 function fmt(n){ return (+n).toFixed(2); }
@@ -415,7 +431,8 @@ function openAddProduct(){
   document.getElementById('mdProduct').classList.remove('hidden');
 }
 function openEditProd(id){
-  const p=products.find(x=>x.id===id); if(!p)return;
+  const p=products.find(x=>x.id===id);
+  if(!p){alert2('❌ لم يُعثر على المنتج — ربما تم حذفه','error');return;}
   document.getElementById('mdProductTitle').textContent='تعديل منتج';
   document.getElementById('epId').value=id;
   document.getElementById('pName').value=p.name;
@@ -432,10 +449,14 @@ function saveProduct(){
   const cost=parseFloat(document.getElementById('pCost').value);
   const qty=parseInt(document.getElementById('pQty').value);
   if(!name||isNaN(sell)||isNaN(cost)||isNaN(qty)){alert2('يرجى ملء الحقول الإلزامية','error');return;}
+  if(sell<0){alert2('❌ سعر البيع لا يمكن أن يكون سالبًا','error');return;}
+  if(cost<0){alert2('❌ التكلفة لا يمكن أن تكون سالبة','error');return;}
+  if(qty<0){alert2('❌ الكمية لا يمكن أن تكون سالبة','error');return;}
   const eid=document.getElementById('epId').value;
   if(eid){
     const i=products.findIndex(x=>x.id===eid);
-    if(i!==-1)products[i]={...products[i],name,barcode,sell,cost,qty};
+    if(i===-1){alert2('❌ لم يُعثر على المنتج للتعديل — ربما تم حذفه','error');closeModal('mdProduct');renderProducts();return;}
+    products[i]={...products[i],name,barcode,sell,cost,qty};
   }else{
     products.push({id:uid(),name,barcode,sell,cost,qty});
   }
@@ -458,7 +479,8 @@ function scanBarcode(){
 
 // ═══════════ SELL ═══════════
 function openSell(pid){
-  const p=products.find(x=>x.id===pid); if(!p)return;
+  const p=products.find(x=>x.id===pid);
+  if(!p){alert2('❌ لم يُعثر على المنتج — ربما تم حذفه','error');return;}
   if(p.qty<=0){alert2('❌ لا يوجد مخزون كافٍ','error');return;}
   document.getElementById('sellPid').value=pid;
   document.getElementById('sellProdName').textContent=p.name+' — متاح: '+p.qty+' وحدة';
@@ -478,7 +500,8 @@ function openSell(pid){
 }
 function updateSellCalc(){
   const pid=document.getElementById('sellPid').value;
-  const p=products.find(x=>x.id===pid); if(!p)return;
+  const p=products.find(x=>x.id===pid);
+  if(!p){alert2('❌ لم يُعثر على المنتج — ربما تم حذفه','error');closeModal('mdSell');return;}
   const qty=parseInt(document.getElementById('sellQty').value)||1;
   const total=p.sell*qty;
   document.getElementById('sellTotal').textContent=fmt(total)+' ج';
@@ -490,6 +513,7 @@ function onCustChange(){
   const box=document.getElementById('custPointsBox');
   if(cid){
     const c=customers.find(x=>x.id===cid);
+    if(!c){alert2('❌ لم يُعثر على العميل — ربما تم حذفه','error');box.classList.add('hidden');return;}
     document.getElementById('custPts').textContent=c.points+' نقطة = '+c.points+' ج';
     box.classList.remove('hidden');
   }else box.classList.add('hidden');
@@ -501,8 +525,10 @@ function onMethodChange(){
 }
 function confirmSell(){
   const pid=document.getElementById('sellPid').value;
-  const p=products.find(x=>x.id===pid); if(!p)return;
+  const p=products.find(x=>x.id===pid);
+  if(!p){alert2('❌ لم يُعثر على المنتج — ربما تم حذفه','error');closeModal('mdSell');return;}
   const qty=parseInt(document.getElementById('sellQty').value)||1;
+  if(qty<=0){alert2('❌ الكمية يجب أن تكون أكبر من صفر','error');return;}
   const cid=document.getElementById('sellCust').value;
   const method=document.getElementById('sellMethod').value;
   const addPts=parseInt(document.getElementById('addPts').value)||0;
@@ -512,11 +538,14 @@ function confirmSell(){
   if(method==='points'){
     if(!cid){alert2('❌ يجب اختيار عميل للدفع بالنقاط','error');return;}
     const c=customers.find(x=>x.id===cid);
+    if(!c){alert2('❌ لم يُعثر على العميل — ربما تم حذفه','error');return;}
     if(c.points<total){alert2('❌ نقاط العميل غير كافية. المتاح: '+c.points+' نقطة','error');return;}
     c.points-=total;
   }
   // Deduct stock
-  products.find(x=>x.id===pid).qty-=qty;
+  const stockProd=products.find(x=>x.id===pid);
+  if(!stockProd){alert2('❌ خطأ في تحديث المخزون','error');return;}
+  stockProd.qty-=qty;
   // Add points & total purchases
   const cust=cid?customers.find(x=>x.id===cid):null;
   if(cust){
@@ -566,7 +595,8 @@ function openAddCustomer(){
   document.getElementById('mdCustomer').classList.remove('hidden');
 }
 function openEditCust(id){
-  const c=customers.find(x=>x.id===id); if(!c)return;
+  const c=customers.find(x=>x.id===id);
+  if(!c){alert2('❌ لم يُعثر على العميل — ربما تم حذفه','error');return;}
   document.getElementById('mdCustTitle').textContent='تعديل بيانات العميل';
   document.getElementById('ecId').value=id;
   document.getElementById('cName').value=c.name;
@@ -579,10 +609,12 @@ function saveCustomer(){
   const phone=document.getElementById('cPhone').value.trim();
   const pts=parseInt(document.getElementById('cPts').value)||0;
   if(!name||!phone){alert2('يرجى ملء الاسم ورقم الهاتف','error');return;}
+  if(pts<0){alert2('❌ النقاط لا يمكن أن تكون سالبة','error');return;}
   const eid=document.getElementById('ecId').value;
   if(eid){
     const i=customers.findIndex(x=>x.id===eid);
-    if(i!==-1)customers[i]={...customers[i],name,phone,points:pts};
+    if(i===-1){alert2('❌ لم يُعثر على العميل للتعديل — ربما تم حذفه','error');closeModal('mdCustomer');renderCustomers();return;}
+    customers[i]={...customers[i],name,phone,points:pts};
   }else{
     customers.push({id:uid(),name,phone,points:pts,totalPurchases:0});
   }
@@ -596,7 +628,8 @@ function delCustomer(id){
   alert2('🗑️ تم حذف العميل','error');
 }
 function showCustDetail(id){
-  const c=customers.find(x=>x.id===id); if(!c)return;
+  const c=customers.find(x=>x.id===id);
+  if(!c){alert2('❌ لم يُعثر على العميل — ربما تم حذفه','error');return;}
   const cSales=sales.filter(s=>s.cid===id);
   const totSales=cSales.reduce((s,x)=>s+x.total,0);
   document.getElementById('custDetailBody').innerHTML=`
@@ -648,7 +681,9 @@ function renderSales(){
 
 // ═══════════ INVOICE ═══════════
 function showInvoice(s){
+  if(!s||!s.id||!s.productName){alert2('❌ بيانات الفاتورة غير صالحة','error');return;}
   const d=new Date(s.date);
+  if(isNaN(d.getTime())){alert2('❌ تاريخ الفاتورة غير صالح','error');return;}
   document.getElementById('invContent').innerHTML=`
     <table style="width:100%;font-size:12px;margin-bottom:12px;">
       <tr><td><b>رقم الفاتورة:</b><br><span style="color:#777">#${s.id.toUpperCase().slice(-8)}</span></td>
@@ -702,6 +737,7 @@ function loadReport(type, el){
     <div class="stat-card"><div class="text-sm mb1" style="color:var(--text2)">العملاء</div><div style="font-size:18px;font-weight:900;">${customers.length}</div></div>
   `;
   if(rptChart)rptChart.destroy();
+  if(typeof Chart==='undefined'){alert2('⚠️ تعذر تحميل مكتبة الرسوم البيانية — تحقق من اتصال الإنترنت','error');return;}
   rptChart=new Chart(document.getElementById('rptChart'),{
     type:'bar',
     data:{
